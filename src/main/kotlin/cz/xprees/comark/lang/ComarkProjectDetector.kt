@@ -15,7 +15,10 @@ import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
+import com.intellij.openapi.vfs.newvfs.events.VFileDeleteEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
+import com.intellij.openapi.vfs.newvfs.events.VFileMoveEvent
+import com.intellij.openapi.vfs.newvfs.events.VFilePropertyChangeEvent
 import com.intellij.util.FileContentUtilCore
 import cz.xprees.comark.lang.NuxtPaths.CONFIG
 import cz.xprees.comark.lang.NuxtPaths.STRING
@@ -23,7 +26,10 @@ import cz.xprees.comark.lang.NuxtPaths.isUnder
 import cz.xprees.comark.lang.NuxtPaths.resolve
 import cz.xprees.comark.settings.ComarkSettings
 import org.intellij.plugins.markdown.lang.hasMarkdownType
+import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Decides whether a Markdown file is Comark content: true when it lies in a content directory of a package whose `package.json` (in
@@ -53,36 +59,63 @@ class ComarkProjectDetector(private val project: Project) : Disposable {
     private val packages = ConcurrentHashMap<String, List<String>>()
 
     /** Per directory: whether its Markdown files are Comark content. */
-    private val decisions = ConcurrentHashMap<String, Boolean>()
+    private val decisions = ConcurrentHashMap<String, Decision>()
+
+    private class Decision(val directory: VirtualFile, val comark: Boolean)
+
+    /**
+     * Bumped by every [clear]. A decision computed while an invalidation runs may rest on what was there before it (a `package.json`
+     * being rewritten), so it is only cached when the generation is still the one it started in.
+     */
+    private val generation = AtomicLong()
+
+    /**
+     * Per directory: the decisions it had before the invalidations since the last re-parse. Markdown files parsed under a decision
+     * that no longer holds keep their PSI (open or not), so the files of every directory whose decision changed are re-parsed.
+     */
+    private val previousDecisions = HashMap<VirtualFile, MutableSet<Boolean>>()
+    private val reparseScheduled = AtomicBoolean()
 
     init {
         project.messageBus.connect(this).subscribe(VirtualFileManager.VFS_CHANGES, object : BulkFileListener {
             override fun after(events: List<VFileEvent>) {
                 val overrideFile = override?.file
-                if (events.any { isWatched(it.path.substringAfterLast('/')) || it.path == overrideFile }) invalidate()
+                if (events.any { isRelevant(it.path) || it.path == overrideFile || removesCachedDirectory(it) }) invalidate()
             }
         })
+    }
+
+    /**
+     * A directory deleted, moved or renamed with cached decisions below it: a package removed with its `package.json` (a branch
+     * switch, `rm -rf`) only reports the directory, and a directory recreated at the same path must not inherit them.
+     */
+    private fun removesCachedDirectory(event: VFileEvent): Boolean {
+        val removes = event is VFileDeleteEvent || event is VFileMoveEvent || event is VFilePropertyChangeEvent && event.isRename
+        if (!removes) return false
+        val path = event.path // the old path; only directories are cache keys
+        return packages.keys.any { isUnder(it, path) } || decisions.keys.any { isUnder(it, path) }
     }
 
     fun isComarkContext(file: VirtualFile): Boolean {
         val directory = (if (file.isDirectory) file else file.parent) ?: return false
         if (!directory.isInLocalFileSystem && directory.fileSystem.protocol != "temp") return false
         val path = directory.path
-        decisions[path]?.let { return it }
+        decisions[path]?.let { return it.comark }
+        val started = generation.get()
         val overrideRoots = overrideRoots()
-        val result = overrideRoots?.any { isUnder(path, it) } == true || comarkPackages(directory).any { root ->
+        val result = overrideRoots?.any { isUnder(path, it) } == true || comarkPackages(directory, started).any { root ->
             isInContentDirectory(path, root) || overrideRoots == null && configuredRoots(directory, root).any { isUnder(path, it) }
         }
-        decisions[path] = result
+        if (generation.get() == started) decisions[path] = Decision(directory, result)
         return result
     }
 
-    private fun comarkPackages(directory: VirtualFile): List<String> {
+    private fun comarkPackages(directory: VirtualFile, started: Long): List<String> {
         packages[directory.path]?.let { return it }
-        val above = directory.parent?.let(::comarkPackages).orEmpty()
+        val above = directory.parent?.let { comarkPackages(it, started) }.orEmpty()
         val manifest = directory.findChild(MANIFEST)
         val result = if (manifest != null && manifestUsesComark(manifest)) above + directory.path else above
-        packages[directory.path] = result
+        if (generation.get() == started) packages[directory.path] = result
         return result
     }
 
@@ -100,15 +133,17 @@ class ComarkProjectDetector(private val project: Project) : Disposable {
         val configs = directory.children.filter { !it.isDirectory && CONFIG.matches(it.name) }
         val stamp = configs.fold(configs.size.toLong()) { acc, it -> acc * 31 + it.modificationStamp + it.name.hashCode() }
         sourceRoots[root]?.takeIf { it.stamp == stamp }?.let { return it.roots }
+        var complete = true
         val roots = configs.flatMap { config ->
             val text = try {
                 VfsUtilCore.loadText(config)
-            } catch (_: Exception) {
+            } catch (_: IOException) {
+                complete = false // being replaced: not cached
                 ""
             }
             sourceDirectories(text, config.name.startsWith("nuxt."))
         }.map { resolve(root, it) }.distinct()
-        sourceRoots[root] = SourceRoots(stamp, roots)
+        if (complete) sourceRoots[root] = SourceRoots(stamp, roots)
         return roots
     }
 
@@ -129,7 +164,7 @@ class ComarkProjectDetector(private val project: Project) : Disposable {
             val root = file.parent.path
             val text = try {
                 VfsUtilCore.loadText(file)
-            } catch (_: Exception) {
+            } catch (_: IOException) {
                 ""
             }
             (listOf(CONTENT_DIRECTORY) + sourceDirectories(text, file.name.startsWith("nuxt."))).map { resolve(root, it) }.distinct()
@@ -142,24 +177,44 @@ class ComarkProjectDetector(private val project: Project) : Disposable {
         val stamp = file.modificationStamp
         manifests[file.path]?.takeIf { it.stamp == stamp }?.let { return it.usesComark }
         val uses = try {
-            val text = VfsUtilCore.loadText(file)
-            DEPENDENCY.containsMatchIn(text)
-        } catch (_: Exception) {
-            false
+            DEPENDENCY.containsMatchIn(VfsUtilCore.loadText(file))
+        } catch (e: IOException) {
+            // gone or being replaced (a package manager rewriting it): not cached, the change that follows invalidates anyway
+            return false
         }
         manifests[file.path] = Manifest(stamp, uses)
         return uses
     }
 
-    /** Drops every cached decision and re-parses open Markdown files, whose language may have changed. */
+    /**
+     * Drops every cached decision and re-parses the Markdown files whose language may have changed: the open ones and those in every
+     * directory whose decision is now different. Invalidations in quick succession (a dependency update) share one re-parse.
+     */
     fun invalidate() {
+        synchronized(previousDecisions) {
+            for (decision in decisions.values) previousDecisions.getOrPut(decision.directory) { HashSet(2) } += decision.comark
+        }
         clear()
-        reparseOpenMarkdownFiles(project)
+        if (!reparseScheduled.compareAndSet(false, true) || project.isDisposed) return
+        // no expiry condition: a dropped task would leave the flag set and stop every later re-parse
+        ApplicationManager.getApplication().invokeLater {
+            reparseScheduled.set(false)
+            if (!project.isDisposed) reparseChanged()
+        }
+    }
+
+    /** Re-parses the open Markdown files and every Markdown file in a directory whose decision changed since it was last parsed. */
+    private fun reparseChanged() {
+        val before = synchronized(previousDecisions) { HashMap(previousDecisions).also { previousDecisions.clear() } }
+        val changed = before.filter { (directory, decisions) -> directory.isValid && decisions.any { it != isComarkContext(directory) } }.keys
+        val files = changed.flatMap { directory -> directory.children.filter { !it.isDirectory && it.hasMarkdownType() } }
+        reparse(project, files)
     }
 
     override fun dispose() = clear()
 
     private fun clear() {
+        generation.incrementAndGet()
         manifests.clear()
         sourceRoots.clear()
         packages.clear()
@@ -173,6 +228,12 @@ class ComarkProjectDetector(private val project: Project) : Disposable {
         private const val NODE_MODULES = "node_modules"
 
         private fun isWatched(name: String) = name == MANIFEST || CONFIG.matches(name)
+
+        /**
+         * A `package.json` or Nuxt (Content) configuration outside `node_modules`: the manifests of installed packages never decide
+         * (their content directories are skipped), and an install changes thousands of them.
+         */
+        private fun isRelevant(path: String) = isWatched(path.substringAfterLast('/')) && "/$NODE_MODULES/" !in path
 
         /** The last string literal of a `cwd:` / `base:` value: `'docs'`, `resolve(__dirname, 'docs')`, `new URL('./docs', …)`. */
         private val CWD = Regex("""\bcwd\s*:\s*((?:new\s+)?[\w.$]+\s*\([^)]*\)|[^,}\n]*)""")
@@ -193,8 +254,11 @@ class ComarkProjectDetector(private val project: Project) : Disposable {
                 .filter { !it.contains("://") || it.startsWith("file://") }.map { it.removePrefix("file://") }.toList()
         }
 
-        /** `"@nuxt/content"`, `"@nuxtjs/mdc"`, `"comark"`, `"@comark/..."`, `"docus"`, `"@nuxt/ui-pro"` as dependency keys. */
-        private val DEPENDENCY = Regex(""""(?:@nuxt/content|@nuxtjs/mdc|comark|@comark/[\w.-]+|docus|@nuxt/ui-pro|@nuxtlabs/[\w.-]*mdc[\w.-]*)"\s*:""")
+        /**
+         * `"@nuxt/content"`, `"nuxt-studio"`, `"@nuxtjs/mdc"`, `"comark"`, `"@comark/..."`, `"docus"`, `"@nuxt/ui-pro"` as dependency
+         * keys (nuxt-studio alone: Nuxt Content from a layer or the workspace root).
+         */
+        private val DEPENDENCY = Regex(""""(?:@nuxt/content|nuxt-studio|@nuxtjs/mdc|comark|@comark/[\w.-]+|docus|@nuxt/ui-pro|@nuxtlabs/[\w.-]*mdc[\w.-]*)"\s*:""")
 
         fun getInstance(project: Project): ComarkProjectDetector = project.service()
 
@@ -204,13 +268,18 @@ class ComarkProjectDetector(private val project: Project) : Disposable {
          */
         fun reparseOpenMarkdownFiles(project: Project) {
             if (project.isDisposed) return
-            ApplicationManager.getApplication().invokeLater({
-                val files = FileEditorManager.getInstance(project).openFiles.filter { it.hasMarkdownType() }
-                if (files.isNotEmpty()) FileContentUtilCore.reparseFiles(files)
-                val editors = FileEditorManagerEx.getInstanceEx(project)
-                files.forEach(editors::updateFilePresentation)
-                ProjectView.getInstance(project).refresh()
-            }, project.disposed)
+            ApplicationManager.getApplication().invokeLater({ reparse(project, emptyList()) }, project.disposed)
+        }
+
+        /** Re-parses [files] and the open Markdown files, then refreshes their editor tabs and the Project view (icons). */
+        private fun reparse(project: Project, files: List<VirtualFile>) {
+            if (project.isDisposed) return
+            val open = FileEditorManager.getInstance(project).openFiles.filter { it.hasMarkdownType() }
+            val all = (open + files).distinct().filter { it.isValid }
+            if (all.isNotEmpty()) FileContentUtilCore.reparseFiles(all)
+            val editors = FileEditorManagerEx.getInstanceEx(project)
+            open.forEach(editors::updateFilePresentation)
+            ProjectView.getInstance(project).refresh()
         }
     }
 }

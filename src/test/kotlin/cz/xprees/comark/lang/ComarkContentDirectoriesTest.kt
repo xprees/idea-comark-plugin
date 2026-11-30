@@ -37,6 +37,11 @@ class ComarkContentDirectoriesTest : BasePlatformTestCase() {
         assertFalse(isComark(md("repo/CHANGELOG.md")))
     }
 
+    fun testNuxtStudioAloneMarksAPackage() {
+        myFixture.addFileToProject("app/package.json", """{ "devDependencies": { "nuxt-studio": "^1.8.2" } }""")
+        assertTrue(isComark(md("app/content/index.md")))
+    }
+
     fun testNoContentOutsideComarkPackages() {
         myFixture.addFileToProject("app/package.json", """{ "dependencies": { "vue": "^3.0.0" } }""")
         assertFalse(isComark(md("app/content/index.md")))

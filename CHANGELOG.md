@@ -9,6 +9,14 @@
   fenced with as many backticks as it needs, empty link destinations written `[text](<>)` and `<` escaped in raw HTML text;
   projects on 1.8.0 or 1.8.1 keep 1.8.0's
 
+### Fixed
+
+- Markdown files could stay plain Markdown after updating the project's dependencies (for example Nuxt Content and Nuxt Studio)
+  while the IDE was running: files parsed while `package.json` was being rewritten kept that language until the IDE restarted.
+  Every Markdown file in a directory whose decision changes is now re-parsed, not only the open ones, decisions made during an
+  update aren't kept, and changes inside `node_modules` no longer re-check the project
+- A package that lists only `nuxt-studio` (Nuxt Content coming from a layer or the workspace root) is recognized as Nuxt Content
+
 ## [2026.3.26] - 2026-11-22
 
 ### Added
