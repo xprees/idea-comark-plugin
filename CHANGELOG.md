@@ -15,6 +15,8 @@
   while the IDE was running: files parsed while `package.json` was being rewritten kept that language until the IDE restarted.
   Every Markdown file in a directory whose decision changes is now re-parsed, not only the open ones, decisions made during an
   update aren't kept, and changes inside `node_modules` no longer re-check the project
+- The documentation popup of a component lists its props one per line (name, type, required, default, description) instead of a
+  table, which the popup squeezed into a column of word fragments
 - A package that lists only `nuxt-studio` (Nuxt Content coming from a layer or the workspace root) is recognized as Nuxt Content
 
 ## [2026.3.26] - 2026-11-22

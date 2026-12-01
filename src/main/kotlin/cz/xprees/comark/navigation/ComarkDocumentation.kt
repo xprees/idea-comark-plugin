@@ -164,25 +164,24 @@ object ComarkDocumentationRenderer {
         return document(definition, content, sections)
     }
 
-    private fun propsTable(props: List<ComarkProp>): HtmlChunk {
-        val header = HtmlChunk.tag("tr").children(
-            listOf("documentation.prop.name", "documentation.prop.type", "documentation.prop.required", "documentation.prop.default")
-                .map { HtmlChunk.tag("th").attr("align", "left").addText(ComarkBundle.message(it)) },
-        )
-        val rows = props.map { prop ->
-            HtmlChunk.tag("tr").children(
-                HtmlChunk.tag("td").child(HtmlChunk.text(prop.attributeName).code()),
-                HtmlChunk.tag("td").child(prop.displayType?.let { HtmlChunk.text(it).code() } ?: HtmlChunk.empty()),
-                HtmlChunk.tag("td").addText(if (prop.required) ComarkBundle.message("documentation.yes") else ""),
-                HtmlChunk.tag("td").child(prop.defaultValue?.let { HtmlChunk.text(it).code() } ?: HtmlChunk.empty()),
-            )
-        }
-        val descriptions = props.filter { it.description != null }.map { prop ->
-            HtmlChunk.tag("li").children(HtmlChunk.text(prop.attributeName).code(), HtmlChunk.text(" – " + prop.description!!.lineSequence().first()))
-        }
-        val table = HtmlChunk.tag("table").children(listOf(header) + rows)
-        return if (descriptions.isEmpty()) table else HtmlChunk.fragment(table, HtmlChunk.tag("ul").children(descriptions))
-    }
+    /**
+     * One list item per prop: name and type on the first line (with *required* and the default), the description under it. A list
+     * rather than a table: the documentation popup's HTML renderer shrinks table columns to their narrowest word, so a table of
+     * code cells breaks into a column of fragments (`Nam e`) at the popup's usual width.
+     */
+    private fun propsTable(props: List<ComarkProp>): HtmlChunk = HtmlChunk.tag("ul").children(
+        props.map { prop ->
+            val line = HtmlBuilder().append(HtmlChunk.text(prop.attributeName).code().bold())
+            prop.displayType?.let { line.append(": ").append(HtmlChunk.text(it).code()) }
+            if (prop.required) line.append(" ").append(HtmlChunk.text(ComarkBundle.message("documentation.prop.required.flag")).wrapWith(DocumentationMarkup.GRAYED_ELEMENT))
+            prop.defaultValue?.let {
+                line.append(" ").append(HtmlChunk.text(ComarkBundle.message("documentation.prop.default.flag")).wrapWith(DocumentationMarkup.GRAYED_ELEMENT))
+                    .append(" ").append(HtmlChunk.text(it).code())
+            }
+            prop.description?.let { line.append(HtmlChunk.br()).append(HtmlChunk.text(it.lineSequence().first())) }
+            HtmlChunk.tag("li").child(line.toFragment())
+        },
+    )
 
     private fun slotsList(slots: List<ComarkSlotInfo>): HtmlChunk = HtmlChunk.tag("ul").children(
         slots.map { slot ->

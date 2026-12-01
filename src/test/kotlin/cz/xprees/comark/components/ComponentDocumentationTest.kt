@@ -34,9 +34,10 @@ class ComponentDocumentationTest : ComponentsTestBase() {
         val html = html(targetAt("::al<caret>ert\n::"))
         assertTrue(html, html.contains("::alert"))
         assertTrue(html, html.contains("Highlights important information."))
-        // props table: name, type, required, default
-        assertTrue(html, html.contains("<table>"))
-        for (expected in listOf("title", "string", "dismissible", "boolean", "&#39;info&#39;", "yes")) {
+        // props list (not a table, which the popup squeezes into fragments): name, type, required, default, description
+        assertFalse(html, html.substringBefore("<table").contains("<th"))
+        assertTrue(html, html.contains("<li>"))
+        for (expected in listOf("title", "string", "dismissible", "boolean", "&#39;info&#39;", "required")) {
             assertTrue("$expected missing in $html", html.contains(expected) || html.contains(expected.replace("&#39;", "'")))
         }
         assertTrue(html, html.contains("Visual style"))
