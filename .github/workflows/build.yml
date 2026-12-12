@@ -154,11 +154,11 @@ jobs:
             {"ide":"WebStorm","version":"2026.1.5","webstorm":"2026.1.5"},
             {"ide":"WebStorm","version":"2026.3","webstorm":"2026.3"},
             {"ide":"Rider","version":"2026.1.5","rider":"2026.1.5"},
-            {"ide":"Rider","version":"2026.2.3","rider":"2026.2.3"}]}'
+            {"ide":"Rider","version":"2026.3.1","rider":"2026.3.1"}]}'
           || '{"include":[
             {"ide":"IDEA","version":"2026.3","idea":"2026.3"},
             {"ide":"WebStorm","version":"2026.3","webstorm":"2026.3"},
-            {"ide":"Rider","version":"2026.2.3","rider":"2026.2.3"}]}'
+            {"ide":"Rider","version":"2026.3.1","rider":"2026.3.1"}]}'
         ) }}
     steps:
 
