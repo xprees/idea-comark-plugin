@@ -67,6 +67,17 @@ class Studio182EngineTest {
     }
 
     @Test
+    fun databasePathFiltersPropsLikeMdc0235() {
+        // @nuxtjs/mdc 0.23.4+ (Nuxt Content 3.17): `as` and `is` take safe tag names only; `tag` is not checked
+        assertEquals("::card\nx\n::\n", StudioDbPath.emulate("::card{as=\"script\"}\nx\n::\n", data, V1_8_2))
+        assertEquals("::card\nx\n::\n", StudioDbPath.emulate("::card{is=\"a b\"}\nx\n::\n", data, V1_8_2))
+        assertEquals("::card{as=\"div\"}\nx\n::\n", StudioDbPath.emulate("::card{as=\"div\"}\nx\n::\n", data, V1_8_2))
+        assertEquals("::card{tag=\"script\"}\nx\n::\n", StudioDbPath.emulate("::card{tag=\"script\"}\nx\n::\n", data, V1_8_2))
+        // 0.23.5 checks a bound URL as its decoded value
+        assertEquals("::card{href=\"/x\"}\nx\n::\n", StudioDbPath.emulate("::card{:href='\"/x\"'}\nx\n::\n", data, V1_8_2))
+    }
+
+    @Test
     fun styleFollowsTheRelease() {
         assertEquals("A [x](<>) link\n", style("A [x]() link\n", V1_8_2).text)
         assertEquals("A [x]() link\n", style("A [x]() link\n", V1_8_0).text)
@@ -90,3 +101,4 @@ class Studio182EngineTest {
         assertEquals(listOf("a", "a-1", "a-2", "a-1-1"), listOf("a", "a", "a", "a-1").map { slugger.slug(it) })
     }
 }
+

@@ -69,10 +69,11 @@ class ComarkInlineScannerTest {
 
     @Test
     fun previousCharacterRule() {
-        for (prefix in listOf("", " ", "\t", "\n", "*", "_", "[", "]", "}", ")", ">")) {
+        // the default Nuxt Content dialect follows remark-mdc; InlineComponentBoundaryTest covers Comark's wider rule
+        for (prefix in listOf("", " ", "\t", "\n", "*", "_", "[", "(")) {
             assertEquals("prefix '$prefix'", 1, scan("$prefix:icon").components.size)
         }
-        for (text in listOf("a:icon", "http://example", "10:30", "Note: text", "(:icon)", "'s:x", "a-:b")) {
+        for (text in listOf("a:icon", "http://example", "10:30", "Note: text", "'s:x", "a-:b", "]:icon", "}:icon", "):icon", ">:icon")) {
             assertNothing(text)
         }
     }

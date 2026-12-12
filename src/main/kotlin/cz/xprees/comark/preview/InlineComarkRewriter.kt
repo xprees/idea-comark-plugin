@@ -6,6 +6,7 @@ import com.intellij.openapi.progress.ProgressManager
 import cz.xprees.comark.parser.MarkdownParserCompat
 import cz.xprees.comark.lang.ComarkFlavour
 import cz.xprees.comark.parser.ComarkSyntax
+import cz.xprees.comark.parser.InlineComponentBoundary
 import org.intellij.markdown.IElementType
 import org.intellij.markdown.MarkdownElementTypes
 import org.intellij.markdown.MarkdownTokenTypes
@@ -123,7 +124,7 @@ internal class InlineComarkRewriter(private val text: String, private val linkRe
     // ---- Syntax ---------------------------------------------------------------------------------------------------
 
     private fun inlineComponent(start: Int, limit: Int): Match? {
-        if (start > 0 && text[start - 1] !in ALLOWED_BEFORE_COMPONENT) return null
+        if (start > 0 && !InlineComponentBoundary.isBoundary(text[start - 1])) return null
         val nameLength = ComarkSyntax.inlineNameLength(text, start + 1, limit)
         if (nameLength == 0) return null
         val nameEnd = start + 1 + nameLength
@@ -209,9 +210,6 @@ internal class InlineComarkRewriter(private val text: String, private val linkRe
     }
 
     companion object {
-        /** comark's `ALLOWED_PREV_CHARS` for inline components. */
-        private val ALLOWED_BEFORE_COMPONENT = setOf(' ', '\t', '\n', '*', '_', '[', ']', '}', ')', '>')
-
         /** Characters ending an inline element that a following `{attrs}` group applies to. */
         private val CLOSERS = setOf('*', '_', '`', ')', '~', ']')
 
