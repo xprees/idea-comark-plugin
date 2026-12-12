@@ -64,7 +64,8 @@ SOFTWARE.
 ## Comark
 
 The block parser follows the reference implementation in [Comark](https://github.com/comarkdown/comark)
-(`packages/comark/src/plugins/components.ts`, `internal/parse/syntax/props.ts`).
+(`packages/comark/src/plugins/components.ts`, `internal/parse/syntax/props.ts`); in the Comark dialect, inline components start
+where comark 0.10's `internal/component-boundary.ts` allows.
 The plugin icon (`META-INF/pluginIcon.svg`, `pluginIcon_dark.svg`) is the Comark logo from `docs/public/logo-light.svg` and
 `docs/public/logo-dark.svg`, scaled to 40×40.
 
@@ -116,7 +117,7 @@ The database-path emulation (`StudioDbPath`, `StudioDbBody`, `StudioDbFrontMatte
   `mdcToComark`): Copyright (c) 2025 Vercel, Inc.
 - @nuxt/content 3.16.2 (row building, `getOrderedSchemaKeys`, path meta and `generateTitle`, SQL value conversion,
   `formatDate`/`formatDateTime`, the `.md` link handler): Copyright (c) Nuxt Project.
-- @nuxtjs/mdc 0.23.3 (`contentHeading`, `compileHast`, `validateProps`, the code handler's `parseThematicBlock`):
+- @nuxtjs/mdc 0.23.3 (`contentHeading`, `compileHast`, the code handler's `parseThematicBlock`) and 0.23.5 (`validateProps`):
   Copyright (c) NuxtLabs.
 - remark-mdc 3.11.1 (attribute names, `bindData`, label and span rules): Copyright (c) NuxtLabs.
 - github-slugger 2.0.0 (the heading ids Nuxt Content stores, for 1.8.2), ISC: Copyright (c) 2015, Dan Flettre.

@@ -9,6 +9,15 @@
   fenced with as many backticks as it needs, empty link destinations written `[text](<>)` and `<` escaped in raw HTML text;
   projects on 1.8.0 or 1.8.1 keep 1.8.0's
 
+### Changed
+
+- Where an inline component may start follows the "Read components like" setting. Nuxt Content (the default) follows remark-mdc:
+  the colon must start the text or follow whitespace or one of `[ * _ (`, so `(:badge[New])` is a component and `]:x`, `}:x`,
+  `):x` and `>:x` are not. Comark follows comark 0.10, which also allows `( " '`, `] } ) >`, Unicode whitespace, opening
+  brackets and quotation marks
+- The Nuxt Studio style's database-path check filters props like `@nuxtjs/mdc` 0.23.5, which Nuxt Content 3.17 installs:
+  `as` and `is` must name a safe tag (`as="script"` is dropped) and a bound URL (`:href='"/docs"'`) is checked as its value
+
 ### Fixed
 
 - Markdown files could stay plain Markdown after updating the project's dependencies (for example Nuxt Content and Nuxt Studio)
