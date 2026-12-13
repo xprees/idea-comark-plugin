@@ -19,7 +19,6 @@ package cz.xprees.comark.parser
  */
 object ComarkInlineScanner {
     /** Characters allowed right before the `:` of an inline component (comark's `ALLOWED_PREV_CHARS`). */
-    private const val ALLOWED_BEFORE_COMPONENT = " \t\n*_[]})>"
 
     enum class Kind {
         /** The `:` of an inline component. */
@@ -291,7 +290,7 @@ object ComarkInlineScanner {
 
         /** `:name[content]{attrs}` at [i]; returns its end, or [i] when there is none. */
         private fun inlineComponent(i: Int, from: Int, to: Int, inLink: Boolean): Int {
-            if (i > from && text[i - 1] !in ALLOWED_BEFORE_COMPONENT) return i
+            if (i > from && !InlineComponentBoundary.isBoundary(text[i - 1])) return i
             val nameStart = i + 1
             val nameLength = ComarkSyntax.inlineNameLength(text, nameStart, to)
             if (nameLength == 0) return i

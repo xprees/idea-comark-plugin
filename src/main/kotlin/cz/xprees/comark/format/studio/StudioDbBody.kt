@@ -764,28 +764,51 @@ internal object StudioDbBody {
     private val COMPONENT_SELECTORS = setOf("as", "is", "tag")
     private val COMPONENT_OPTION_KEYS = setOf("template", "render", "ssrrender", "setup", "extends", "mixins")
     private val UNSAFE_ATTRIBUTES = setOf("srcdoc", "formaction", "innerhtml", "outerhtml")
+    private val SAFE_SELECTOR_NAME = Regex("^[A-Za-z][A-Za-z0-9_-]*\\z")
+    private val UNSAFE_SELECTOR_TAGS = setOf("script", "style", "iframe", "frame", "frameset", "object", "embed", "applet", "base", "link", "meta", "noscript")
+    private val BINDING = Regex("^(?::|v-bind:|v-model:)")
+    private val URL_PROPS = setOf("href", "src", "xlinkhref", "xlink:href", "action")
 
     private fun normalizePropName(attribute: String): String =
-        attribute.lowercase().replace(Regex("^(?::|v-bind:)?[.^]?"), "").replace(Regex("^(@|v-on:)"), "on")
+        attribute.lowercase().replace(Regex("^(?::|v-bind:|v-model:)?[.^]?"), "").replace(Regex("^(@|v-on:)"), "on")
 
-    /** `validateProp` (`@nuxtjs/mdc` `parser/utils/props.js`). */
-    private fun validProp(attribute: String, value: Any?): Boolean {
-        val decoded = if ((attribute.startsWith(":") || attribute.startsWith("v-bind:")) && value is String) {
-            try {
+    /** `decodeBoundValue`: a bound attribute's JSON value, parsed when it parses. */
+    private fun decodeBoundValue(attribute: String, value: Any?): Any? {
+        if ((attribute == "v-bind" || BINDING.containsMatchIn(attribute)) && value is String) {
+            return try {
                 StudioJs.jsonParse(value)
             } catch (_: StudioJs.JsonSyntaxError) {
                 value
             }
-        } else value
+        }
+        return value
+    }
+
+    /**
+     * `validateProp` (`@nuxtjs/mdc` `parser/utils/props.js`), as of 0.23.5 — the version Nuxt Content 3.17 resolves
+     * (`^0.23.4`): `as`/`is` take safe tag names only, `v-model:` binds, a `v-bind` object's entries are validated as props,
+     * and a bound URL is checked decoded. Within the attribute names this port accepts, 0.23.3 differs only for `as`/`is`
+     * values and bound URLs.
+     */
+    private fun validProp(attribute: String, value: Any?, seen: IdentityHashMap<Any, Boolean> = IdentityHashMap()): Boolean {
+        val decoded = decodeBoundValue(attribute, value)
+        if (attribute == "v-bind" && decoded is Map<*, *>) {
+            if (seen.put(decoded, true) != null) return true
+            return decoded.all { (key, item) -> validProp(key as String, item, seen) }
+        }
         if (componentPropViolation(attribute, decoded)) return false
         val normalized = normalizePropName(attribute)
         if (normalized.startsWith("on") || normalized in UNSAFE_ATTRIBUTES) return false
-        if (normalized == "href" || normalized == "src" || normalized == "xlinkhref" || normalized == "action") return anchorLinkAllowed(value)
+        if (normalized in URL_PROPS) return decoded == null || decoded === JsUndefined || anchorLinkAllowed(StudioJs.str(decoded))
         return true
     }
 
     private fun componentPropViolation(attribute: String, value: Any?): Boolean {
-        if (normalizePropName(attribute) in COMPONENT_SELECTORS && value !is String) return true
+        val name = normalizePropName(attribute)
+        if (name in COMPONENT_SELECTORS) {
+            if (value !is String) return true
+            if ((name == "as" || name == "is") && (!SAFE_SELECTOR_NAME.matches(value) || value.lowercase() in UNSAFE_SELECTOR_TAGS)) return true
+        }
         val pending = ArrayDeque<Any?>()
         pending += value
         val seen = IdentityHashMap<Any, Boolean>()
@@ -795,8 +818,8 @@ internal object StudioDbBody {
             if (seen.put(current, true) != null) continue
             if (current is Map<*, *>) {
                 for ((k, item) in current) {
-                    val name = (k as String).lowercase()
-                    if (name in COMPONENT_OPTION_KEYS || name.startsWith("__v_")) return true
+                    val key = (k as String).lowercase()
+                    if (key in COMPONENT_OPTION_KEYS || key.startsWith("__v_")) return true
                     pending += item
                 }
             } else {
@@ -812,8 +835,7 @@ internal object StudioDbBody {
     private val LAST_LABEL_HAS_LETTER = Regex("^https?://(?:[^/?#:]*\\.)?[A-Za-z0-9-]*[A-Za-z][A-Za-z0-9-]*(?::[0-9]+)?(?:[/?#]|\\z)")
 
     /** `isAnchorLinkAllowed`, for the URLs this port accepts (others are unsupported). */
-    private fun anchorLinkAllowed(value: Any?): Boolean {
-        if (value !is String) unsupported(Reason.URL, "non-string URL")
+    private fun anchorLinkAllowed(value: String): Boolean {
         if (!SAFE_URL.matches(value) || value.contains('&')) unsupported(Reason.URL, "URL with characters the parsers encode or decode differently")
         if (value.startsWith("//")) unsupported(Reason.URL, "protocol-relative URL")
         val scheme = SCHEME.find(value)?.value?.lowercase() ?: return true

@@ -10,6 +10,7 @@ import com.intellij.psi.util.elementType
 import com.intellij.psi.util.parents
 import cz.xprees.comark.lang.ComarkLanguage
 import cz.xprees.comark.parser.ComarkSyntax
+import cz.xprees.comark.parser.InlineComponentBoundary
 import cz.xprees.comark.parser.ComarkTypes
 import cz.xprees.comark.psi.ComarkAttribute
 import cz.xprees.comark.psi.ComarkBlockComponent
@@ -24,14 +25,10 @@ import org.intellij.plugins.markdown.lang.MarkdownTokenTypes
  * Comark's inline component syntax, `:name`, `:name[content]` and `:name[content]{attrs}`, on plain text.
  *
  * Inline components live inside Markdown paragraphs, which the Markdown plugin parses into its own inline PSI that knows
- * nothing about them, so they are recognised textually, following comark's `comark_inline_component` rule: the colon must start
- * the text or follow one of [ALLOWED_PREVIOUS] (so `https://`, `10:30` and `Note:` are not components), and the name must start
- * with a letter or `$`.
+ * nothing about them, so they are recognised textually: the colon must start the text or follow a boundary character
+ * ([InlineComponentBoundary], so `https://`, `10:30` and `Note:` are not components), and the name must start with a letter or `$`.
  */
 object InlineComponentSyntax {
-    /** comark's `ALLOWED_PREV_CHARS`. */
-    const val ALLOWED_PREVIOUS = " \t\n*_[]})>"
-
     /** Offsets of an inline component: name, optional `[content]` brackets (-1 when absent) and attribute group. */
     class InlineComponent(
         val colon: Int,
@@ -44,9 +41,9 @@ object InlineComponentSyntax {
         fun name(text: CharSequence): String = text.subSequence(nameStart, nameEnd).toString()
     }
 
-    /** True when a colon at [colon] may start an inline component (start of [regionStart] or an allowed previous character). */
+    /** True when a colon at [colon] may start an inline component (start of [regionStart] or an [InlineComponentBoundary] character). */
     fun isAllowedBefore(text: CharSequence, colon: Int, regionStart: Int = 0): Boolean =
-        colon <= regionStart || text[colon - 1] in ALLOWED_PREVIOUS
+        colon <= regionStart || InlineComponentBoundary.isBoundary(text[colon - 1])
 
     /** The inline component whose colon is at [colon], or null. [regionStart] is where the surrounding inline text starts. */
     fun parseAt(text: CharSequence, colon: Int, regionStart: Int, end: Int): InlineComponent? {
