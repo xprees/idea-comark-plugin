@@ -85,7 +85,7 @@ class Studio182EngineTest {
         // only DOM events are handlers
         assertKept("{only=\"a\"}")
         assertKept("{once=\"a\"}")
-        assertDropped("{onclick=\"a\"}")
+        assertDropped("{onbegin=\"a\"}")
         assertDropped("{onwebkitfoo=\"a\"}")
         assertDropped("{protocol=\"javascript\"}")
         // to, from and by are URLs, but any text without a scheme is allowed
@@ -95,9 +95,11 @@ class Studio182EngineTest {
         val scheme = StudioDbPath.emulateOutcome(card("{to=\"javascript:x\"}"), data, V1_8_2)
         assertEquals(StudioDbPath.Reason.URL, (scheme as StudioDbPath.Outcome.Unsupported).reason)
         // nested entries are props
-        assertDropped("{:items='[{\"onclick\":\"a\"}]'}")
-        assertDropped("{:items='[{\"a\":{\"as\":\"script\"}}]'}")
-        assertDropped("{:items='[{\"template\":\"a\"}]'}")
+        fun yaml(props: String) = "\n---\n$props\n---"
+        assertKept(yaml("items:\n  - to: /a"))
+        assertDropped(yaml("items:\n  - onclick: a"))
+        assertDropped(yaml("item:\n  as: script"))
+        assertDropped(yaml("item:\n  template: a"))
     }
 
     @Test

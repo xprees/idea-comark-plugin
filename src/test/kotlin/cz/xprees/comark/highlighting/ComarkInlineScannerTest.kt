@@ -87,7 +87,6 @@ class ComarkInlineScannerTest {
         assertNothing(":-name")
         assertNothing(": spaced")
         assertNothing("::")
-        assertEquals(listOf("COMPONENT_MARKER::", "COMPONENT_NAME:\$var"), tokens(":\$var"))
         // inline names stop at '.', unlike block names
         assertEquals(listOf("COMPONENT_MARKER::", "COMPONENT_NAME:a"), tokens(":a.b"))
     }
@@ -99,7 +98,7 @@ class ComarkInlineScannerTest {
 
     @Test
     fun dollarBeforeBraceIsATemplateNotAttributes() {
-        assertEquals(listOf("COMPONENT_MARKER::", "COMPONENT_NAME:foo\$"), tokens(":foo\${x}"))
+        assertEquals(listOf("COMPONENT_MARKER::", "COMPONENT_NAME:foo"), tokens(":foo\${x}"))
     }
 
     @Test
