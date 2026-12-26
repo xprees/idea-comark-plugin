@@ -81,6 +81,8 @@ class ComarkInlineScannerTest {
     @Test
     fun invalidComponentNames() {
         assertNothing(":8100")
+        assertNothing("Costs :\$5")
+        assertNothing(":\$name")
         assertNothing(":_name")
         assertNothing(":-name")
         assertNothing(": spaced")

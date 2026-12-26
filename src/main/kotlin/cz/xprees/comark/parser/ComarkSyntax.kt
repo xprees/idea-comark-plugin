@@ -5,12 +5,13 @@ package cz.xprees.comark.parser
  * Everything here works on plain text, mirroring the reference implementation (comark `components.ts`, `props.ts`).
  */
 object ComarkSyntax {
-    /** Block component / slot names: `[a-z$][$\w.-]*` (case-insensitive), as in comark's `RE_BLOCK_NAME`. */
-    private val BLOCK_NAME = Regex("[a-zA-Z$][\\w$.-]*")
+    /** Block component / slot names: `[a-z][\w.-]*` (case-insensitive), as in comark 0.11's `RE_BLOCK_NAME`. */
+    private val BLOCK_NAME = Regex("[a-zA-Z][\\w.-]*")
 
-    fun isNameStart(c: Char) = c.isLetter() && c.code < 128 || c == '$'
+    /** remark-mdc and comark (since 0.11, which dropped `$`) start names with an ASCII letter. */
+    fun isNameStart(c: Char) = c.isLetter() && c.code < 128
 
-    fun isNamePart(c: Char) = c.isLetterOrDigit() && c.code < 128 || c == '_' || c == '$' || c == '-'
+    fun isNamePart(c: Char) = c.isLetterOrDigit() && c.code < 128 || c == '_' || c == '-'
 
     fun isBlockNamePart(c: Char) = isNamePart(c) || c == '.'
 
@@ -22,7 +23,7 @@ object ComarkSyntax {
         return i - from
     }
 
-    /** Length of an inline component name (`:name`), which allows `[\w$-]` only. */
+    /** Length of an inline component name (`:name`), which allows `[\w-]` only. */
     fun inlineNameLength(text: CharSequence, from: Int, to: Int = text.length): Int {
         if (from >= to || !isNameStart(text[from])) return 0
         var i = from + 1

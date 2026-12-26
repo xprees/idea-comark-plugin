@@ -26,7 +26,7 @@ import org.intellij.plugins.markdown.lang.MarkdownTokenTypes
  *
  * Inline components live inside Markdown paragraphs, which the Markdown plugin parses into its own inline PSI that knows
  * nothing about them, so they are recognised textually: the colon must start the text or follow a boundary character
- * ([InlineComponentBoundary], so `https://`, `10:30` and `Note:` are not components), and the name must start with a letter or `$`.
+ * ([InlineComponentBoundary], so `https://`, `10:30` and `Note:` are not components), and the name must start with a letter.
  */
 object InlineComponentSyntax {
     /** Offsets of an inline component: name, optional `[content]` brackets (-1 when absent) and attribute group. */

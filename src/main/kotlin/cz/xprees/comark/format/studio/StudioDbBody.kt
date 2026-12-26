@@ -18,7 +18,7 @@ import java.util.IdentityHashMap
  * - attributes: remark-mdc's names (`bindData`: non-string YAML props become `:key` with their JSON),
  *   `rehype-sort-attributes` (every element's properties ordered by how often the property name occurs on elements with
  *   the same tag in the whole document), hast-util-raw (`data-x` → `dataX`, `class` → `className`, non-string values
- *   stringified), `validateProps` (`on*`, unsafe URLs, `name` beside `:name`), and Studio's `propsMDCToComark` (`:key`
+ *   stringified), `validateProps` (event handlers, unsafe URLs, `name` beside `:name`), and Studio's `propsMDCToComark` (`:key`
  *   JSON unbinding, `class` moved last, `rel` removed, arrays of primitives joined);
  * - links: Nuxt Content's link handler rewrites relative `.md` links;
  * - text: trailing spaces and tabs at line ends are dropped;
@@ -763,11 +763,45 @@ internal object StudioDbBody {
 
     private val COMPONENT_SELECTORS = setOf("as", "is", "tag")
     private val COMPONENT_OPTION_KEYS = setOf("template", "render", "ssrrender", "setup", "extends", "mixins")
-    private val UNSAFE_ATTRIBUTES = setOf("srcdoc", "formaction", "innerhtml", "outerhtml")
+    private val UNSAFE_ATTRIBUTES = setOf("srcdoc", "formaction", "innerhtml", "outerhtml", "textcontent", "protocol", "__proto__")
     private val SAFE_SELECTOR_NAME = Regex("^[A-Za-z][A-Za-z0-9_-]*\\z")
     private val UNSAFE_SELECTOR_TAGS = setOf("script", "style", "iframe", "frame", "frameset", "object", "embed", "applet", "base", "link", "meta", "noscript")
     private val BINDING = Regex("^(?::|v-bind:|v-model:)")
-    private val URL_PROPS = setOf("href", "src", "xlinkhref", "xlink:href", "action")
+    private val URL_PROPS = setOf("href", "src", "xlinkhref", "xlink:href", "action", "to", "from", "by")
+    /** URL names that are often plain component props, so their value may be any text. */
+    private val TEXT_URL_PROPS = setOf("to", "from", "by")
+    private val MODEL_DIRECTIVE = Regex("^v-model", RegexOption.IGNORE_CASE)
+    private val EVENT_DIRECTIVE = Regex("^(?::|v-bind:|v-model:)?[.^]?(?:@|v-on:)", RegexOption.IGNORE_CASE)
+    private val FORCE_MODIFIER = Regex("^(?::|v-bind:|v-model:)?[.^]", RegexOption.IGNORE_CASE)
+    private val UNSAFE_PATH_KEYS = setOf("__proto__", "constructor", "prototype")
+
+    /** `parser/utils/event-names.js`: the DOM events whose `on<event>` attribute is a handler. */
+    private val EVENT_NAMES = (
+        "abort activate afterprint afterscriptexecute animationcancel animationend animationiteration " +
+            "animationstart appinstalled auxclick beforeactivate beforecopy beforecut beforedeactivate beforeinput " +
+            "beforeinstallprompt beforematch beforepaste beforeprint beforescriptexecute beforetoggle beforeunload " +
+            "beforexrselect begin blur bounce cancel canplay canplaythrough change click close command " +
+            "contentvisibilityautostatechange contextlost contextmenu contextrestored copy cuechange cut dblclick " +
+            "deactivate devicelight devicemotion deviceorientation deviceorientationabsolute deviceproximity drag " +
+            "dragend dragenter dragexit dragleave dragover dragstart drop durationchange elementgeometryupdate " +
+            "emptied encrypted end ended enterpictureinpicture error finish focus focusin focusout formdata freeze " +
+            "fullscreenchange fullscreenerror gamepadconnected gamepaddisconnected gesturechange gestureend " +
+            "gesturestart gotpointercapture hashchange input invalid keydown keypress keyup languagechange " +
+            "leavepictureinpicture load loadeddata loadedmetadata loadstart location lostpointercapture message " +
+            "messageerror mousedown mouseenter mouseleave mousemove mouseout mouseover mouseup mousewheel offline " +
+            "online orientationchange overscroll pagehide pagereveal pageshow pageswap paint paste pause play " +
+            "playing pointercancel pointerdown pointerenter pointerleave pointerlockchange pointerlockerror " +
+            "pointermove pointerout pointerover pointerrawupdate pointerup popstate prerenderingchange progress " +
+            "promptaction promptdismiss ratechange readystatechange rejectionhandled repeat reset resize resume " +
+            "scroll scrollend scrollsnapchange scrollsnapchanging search securitypolicyviolation seeked seeking " +
+            "select selectionchange selectstart show slotchange snapchanged snapchanging stalled start storage " +
+            "stream submit suspend timeupdate toggle touchcancel touchend touchforcechange touchmove touchstart " +
+            "track transitioncancel transitionend transitionrun transitionstart unhandledrejection unload " +
+            "userproximity validationstatuschange visibilitychange volumechange vrdisplayactivate vrdisplayconnect " +
+            "vrdisplaydeactivate vrdisplaydisconnect vrdisplaypresentchange waiting waitingforkey webkitanimationend " +
+            "webkitanimationiteration webkitanimationstart webkitfullscreenchange webkitfullscreenerror " +
+            "webkittransitionend wheel zoom"
+        ).split(' ').toHashSet()
 
     private fun normalizePropName(attribute: String): String =
         attribute.lowercase().replace(Regex("^(?::|v-bind:|v-model:)?[.^]?"), "").replace(Regex("^(@|v-on:)"), "on")
@@ -785,10 +819,9 @@ internal object StudioDbBody {
     }
 
     /**
-     * `validateProp` (`@nuxtjs/mdc` `parser/utils/props.js`), as of 0.23.5 — the version Nuxt Content 3.17 resolves
-     * (`^0.23.4`): `as`/`is` take safe tag names only, `v-model:` binds, a `v-bind` object's entries are validated as props,
-     * and a bound URL is checked decoded. Within the attribute names this port accepts, 0.23.3 differs only for `as`/`is`
-     * values and bound URLs.
+     * `validateProp` (`@nuxtjs/mdc` `parser/utils/props.js`), as of 0.23.7, the version Nuxt Content 3.17.1 requires:
+     * `as`/`is` take safe tag names only, only real DOM events are handlers (`only` and `once` are props), `to`, `from` and
+     * `by` are URLs too, and the entries of a bound object or array are validated as props at any depth.
      */
     private fun validProp(attribute: String, value: Any?, seen: IdentityHashMap<Any, Boolean> = IdentityHashMap()): Boolean {
         val decoded = decodeBoundValue(attribute, value)
@@ -796,38 +829,58 @@ internal object StudioDbBody {
             if (seen.put(decoded, true) != null) return true
             return decoded.all { (key, item) -> validProp(key as String, item, seen) }
         }
-        if (componentPropViolation(attribute, decoded)) return false
-        val normalized = normalizePropName(attribute)
-        if (normalized.startsWith("on") || normalized in UNSAFE_ATTRIBUTES) return false
-        if (normalized in URL_PROPS) return decoded == null || decoded === JsUndefined || anchorLinkAllowed(StudioJs.str(decoded))
-        return true
+        val name = normalizePropName(attribute)
+        if (MODEL_DIRECTIVE.containsMatchIn(attribute) && !modelValueSafe(value, decoded)) return false
+        if (selectorViolation(name, decoded)) return false
+        if (EVENT_DIRECTIVE.containsMatchIn(attribute) || FORCE_MODIFIER.containsMatchIn(attribute) || isEventHandler(name) || name in UNSAFE_ATTRIBUTES) return false
+        if (name == "values" && !animationValuesAllowed(decoded, IdentityHashMap())) return false
+        if (name in URL_PROPS && !isNullish(decoded)) {
+            val url = StudioJs.str(decoded)
+            if (!(name in TEXT_URL_PROPS && isPlainRelative(url)) && !anchorLinkAllowed(url)) return false
+        }
+        return validNestedValue(decoded, seen)
     }
 
-    private fun componentPropViolation(attribute: String, value: Any?): Boolean {
-        val name = normalizePropName(attribute)
-        if (name in COMPONENT_SELECTORS) {
-            if (value !is String) return true
-            if ((name == "as" || name == "is") && (!SAFE_SELECTOR_NAME.matches(value) || value.lowercase() in UNSAFE_SELECTOR_TAGS)) return true
-        }
-        val pending = ArrayDeque<Any?>()
-        pending += value
-        val seen = IdentityHashMap<Any, Boolean>()
-        while (pending.isNotEmpty()) {
-            val current = pending.removeLast()
-            if (current !is Map<*, *> && current !is List<*>) continue
-            if (seen.put(current, true) != null) continue
-            if (current is Map<*, *>) {
-                for ((k, item) in current) {
-                    val key = (k as String).lowercase()
-                    if (key in COMPONENT_OPTION_KEYS || key.startsWith("__v_")) return true
-                    pending += item
-                }
-            } else {
-                for (item in current as List<*>) pending += item
-            }
-        }
-        return false
+    /** `validateNestedValue`: no component options or Vue internals, and every entry a valid prop, at any depth. */
+    private fun validNestedValue(value: Any?, seen: IdentityHashMap<Any, Boolean>): Boolean {
+        if (value !is Map<*, *> && value !is List<*>) return true
+        if (seen.put(value, true) != null) return true
+        if (value is List<*>) return value.all { validNestedValue(it, seen) }
+        return (value as Map<*, *>).all { (key, item) -> !isComponentKey(key as String) && validProp(key, item, seen) }
     }
+
+    private fun isNullish(value: Any?) = value == null || value === JsUndefined
+
+    private fun isComponentKey(key: String): Boolean = key.lowercase().let { it in COMPONENT_OPTION_KEYS || it.startsWith("__v_") }
+
+    /** `isSelectorViolation`: `as`/`is` must be plain, safe tag names; `tag` anything but an object. */
+    private fun selectorViolation(name: String, value: Any?): Boolean {
+        if (name !in COMPONENT_SELECTORS) return false
+        if (name == "tag") return value is Map<*, *>
+        return !isNullish(value) && (value !is String || !SAFE_SELECTOR_NAME.matches(value) || value.lowercase() in UNSAFE_SELECTOR_TAGS)
+    }
+
+    private fun isEventHandler(name: String): Boolean {
+        if (!name.startsWith("on")) return false
+        val event = name.substring(2).substringBefore('.')
+        return event in EVENT_NAMES || event.startsWith("webkit") || event.startsWith("moz")
+    }
+
+    private fun modelValueSafe(value: Any?, decoded: Any?): Boolean =
+        value is String && listOf(value, decoded).all { item ->
+            item !is String || item.split('.').none { StudioJs.trim(it) in UNSAFE_PATH_KEYS }
+        }
+
+    /** `isAnimationValuesAllowed`: every `;`-separated part of SVG `values` is an allowed URL. */
+    private fun animationValuesAllowed(value: Any?, seen: IdentityHashMap<Any, Boolean>): Boolean {
+        if (isNullish(value)) return true
+        if (value is List<*>) return seen.put(value, true) != null || value.all { animationValuesAllowed(it, seen) }
+        return StudioJs.str(value).split(';').all { part -> StudioJs.trim(part).let { isPlainRelative(it) || anchorLinkAllowed(it) } }
+    }
+
+    /** Text the URL parser can only read as a path on the page's own origin, which `isAnchorLinkAllowed` allows. */
+    private fun isPlainRelative(value: String): Boolean =
+        value.none { it == ':' || it == '%' || it == '&' || it == '\\' || it < ' ' } && !value.trimStart(' ').startsWith("//")
 
     private val SAFE_URL = Regex("^[A-Za-z0-9;/?:@&=+$,\\-_.!~*'#]*\\z")
     private val HTTP_URL = Regex("^https?://(?!xn--)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\\.(?!xn--)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*(?::[0-9]{1,4})?(?:[/?#][A-Za-z0-9;/?:@&=+$,\\-_.!~*'#]*)?\\z")
