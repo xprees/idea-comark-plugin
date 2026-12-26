@@ -117,7 +117,7 @@ The database-path emulation (`StudioDbPath`, `StudioDbBody`, `StudioDbFrontMatte
   `mdcToComark`): Copyright (c) 2025 Vercel, Inc.
 - @nuxt/content 3.16.2 (row building, `getOrderedSchemaKeys`, path meta and `generateTitle`, SQL value conversion,
   `formatDate`/`formatDateTime`, the `.md` link handler): Copyright (c) Nuxt Project.
-- @nuxtjs/mdc 0.23.3 (`contentHeading`, `compileHast`, the code handler's `parseThematicBlock`) and 0.23.5 (`validateProps`):
+- @nuxtjs/mdc 0.23.3 (`contentHeading`, `compileHast`, the code handler's `parseThematicBlock`) and 0.23.7 (`validateProps`, event names):
   Copyright (c) NuxtLabs.
 - remark-mdc 3.11.1 (attribute names, `bindData`, label and span rules): Copyright (c) NuxtLabs.
 - github-slugger 2.0.0 (the heading ids Nuxt Content stores, for 1.8.2), ISC: Copyright (c) 2015, Dan Flettre.

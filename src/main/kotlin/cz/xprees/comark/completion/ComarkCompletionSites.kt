@@ -51,7 +51,7 @@ sealed class CompletionSite(val prefixStart: Int, val prefix: String) {
  * component a slot or props block belongs to).
  */
 object ComarkCompletionSites {
-    private val BLOCK_NAME = Regex("""^[ \t]*(:{2,})[ \t]*([A-Za-z$][\w$.-]*)?$""")
+    private val BLOCK_NAME = Regex("""^[ \t]*(:{2,})[ \t]*([A-Za-z][\w.-]*)?$""")
     private val SLOT_NAME = Regex("""^[ \t]*#([A-Za-z$][\w$.-]*)?$""")
     private val NAME_REST = Regex("""^[\w$.-]*""")
     private val PROPS_KEY = Regex("""^([ \t]*)([A-Za-z_$][\w$-]*)?$""")

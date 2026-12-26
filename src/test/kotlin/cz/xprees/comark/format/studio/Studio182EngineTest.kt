@@ -67,7 +67,7 @@ class Studio182EngineTest {
     }
 
     @Test
-    fun databasePathFiltersPropsLikeMdc0235() {
+    fun databasePathFiltersPropsLikeMdc0237() {
         // @nuxtjs/mdc 0.23.4+ (Nuxt Content 3.17): `as` and `is` take safe tag names only; `tag` is not checked
         assertEquals("::card\nx\n::\n", StudioDbPath.emulate("::card{as=\"script\"}\nx\n::\n", data, V1_8_2))
         assertEquals("::card\nx\n::\n", StudioDbPath.emulate("::card{is=\"a b\"}\nx\n::\n", data, V1_8_2))
@@ -75,6 +75,31 @@ class Studio182EngineTest {
         assertEquals("::card{tag=\"script\"}\nx\n::\n", StudioDbPath.emulate("::card{tag=\"script\"}\nx\n::\n", data, V1_8_2))
         // 0.23.5 checks a bound URL as its decoded value
         assertEquals("::card{href=\"/x\"}\nx\n::\n", StudioDbPath.emulate("::card{:href='\"/x\"'}\nx\n::\n", data, V1_8_2))
+    }
+
+    @Test
+    fun databasePathFiltersEventsUrlsAndNestedPropsLikeMdc0237() {
+        fun card(attrs: String) = "::card$attrs\nx\n::\n"
+        fun assertKept(attrs: String) = assertEquals(card(attrs), StudioDbPath.emulate(card(attrs), data, V1_8_2))
+        fun assertDropped(attrs: String) = assertEquals(card(""), StudioDbPath.emulate(card(attrs), data, V1_8_2))
+        // only DOM events are handlers
+        assertKept("{only=\"a\"}")
+        assertKept("{once=\"a\"}")
+        assertDropped("{onbegin=\"a\"}")
+        assertDropped("{onwebkitfoo=\"a\"}")
+        assertDropped("{protocol=\"javascript\"}")
+        // to, from and by are URLs, but any text without a scheme is allowed
+        assertKept("{to=\"/docs\"}")
+        assertKept("{to=\"https://example.com/a\"}")
+        assertKept("{from=\"a b\"}")
+        val scheme = StudioDbPath.emulateOutcome(card("{to=\"javascript:x\"}"), data, V1_8_2)
+        assertEquals(StudioDbPath.Reason.URL, (scheme as StudioDbPath.Outcome.Unsupported).reason)
+        // nested entries are props
+        fun yaml(props: String) = "\n---\n$props\n---"
+        assertKept(yaml("items:\n  - to: /a"))
+        assertDropped(yaml("items:\n  - onclick: a"))
+        assertDropped(yaml("item:\n  as: script"))
+        assertDropped(yaml("item:\n  template: a"))
     }
 
     @Test

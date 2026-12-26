@@ -149,16 +149,16 @@ jobs:
           (inputs.full-verify || contains(github.event.pull_request.labels.*.name, 'full-verify'))
           && '{"include":[
             {"ide":"IDEA","version":"2026.1.5","idea":"2026.1.5"},
-            {"ide":"IDEA","version":"2026.2.3","idea":"2026.2.3"},
-            {"ide":"IDEA","version":"2026.3.1","idea":"2026.3.1"},
+            {"ide":"IDEA","version":"2026.2.7","idea":"2026.2.7"},
+            {"ide":"IDEA","version":"2026.3.2","idea":"2026.3.2"},
             {"ide":"WebStorm","version":"2026.1.5","webstorm":"2026.1.5"},
-            {"ide":"WebStorm","version":"2026.3.1","webstorm":"2026.3.1"},
+            {"ide":"WebStorm","version":"2026.3.2","webstorm":"2026.3.2"},
             {"ide":"Rider","version":"2026.1.5","rider":"2026.1.5"},
-            {"ide":"Rider","version":"2026.3.1","rider":"2026.3.1"}]}'
+            {"ide":"Rider","version":"2026.3.2","rider":"2026.3.2"}]}'
           || '{"include":[
-            {"ide":"IDEA","version":"2026.3.1","idea":"2026.3.1"},
-            {"ide":"WebStorm","version":"2026.3.1","webstorm":"2026.3.1"},
-            {"ide":"Rider","version":"2026.3.1","rider":"2026.3.1"}]}'
+            {"ide":"IDEA","version":"2026.3.2","idea":"2026.3.2"},
+            {"ide":"WebStorm","version":"2026.3.2","webstorm":"2026.3.2"},
+            {"ide":"Rider","version":"2026.3.2","rider":"2026.3.2"}]}'
         ) }}
     steps:
 
