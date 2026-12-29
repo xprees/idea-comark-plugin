@@ -2,10 +2,13 @@
 
 ## [Unreleased]
 
+## [2026.3.33] - 2026-12-29
+
 ### Added
 
 - The Nuxt Studio style supports nuxt-studio 1.8.2, which moved to comark 0.9.2, alongside 1.8.0. Projects without nuxt-studio
   and projects on 1.8.2 or later get 1.8.2's output, for example explicit heading ids kept (`## Title {#custom}`), inline code
+
   fenced with as many backticks as it needs, empty link destinations written `[text](<>)` and `<` escaped in raw HTML text;
   projects on 1.8.0 or 1.8.1 keep 1.8.0's
 
@@ -219,7 +222,8 @@ Markdown plugin.
   comark heading ids and `{#id}` / `id` attributes resolve too
 - Components, props and slots render as labelled blocks in the built-in Markdown preview
 
-[Unreleased]: https://github.com/xprees/idea-comark-plugin/compare/2026.3.26...HEAD
+[Unreleased]: https://github.com/xprees/idea-comark-plugin/compare/2026.3.33...HEAD
+[2026.3.33]: https://github.com/xprees/idea-comark-plugin/compare/2026.3.26...2026.3.33
 [2026.3.26]: https://github.com/xprees/idea-comark-plugin/compare/2026.3.23...2026.3.26
 [2026.3.23]: https://github.com/xprees/idea-comark-plugin/compare/2026.3.21...2026.3.23
 [2026.3.21]: https://github.com/xprees/idea-comark-plugin/compare/2026.3.18...2026.3.21
